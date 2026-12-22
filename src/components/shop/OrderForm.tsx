@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { cleanLink } from '@/lib/links';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBasket } from '@/components/providers/BasketProvider';
@@ -158,7 +159,7 @@ export default function OrderForm({
       min: service.min,
       max: service.max,
       platform: service.platform,
-      link: link.trim(),
+      link: cleanLink(link),
       quantity: needsQuantity ? quantity : service.min,
       extras: buildExtras(),
     });
@@ -214,6 +215,7 @@ export default function OrderForm({
               placeholder={t.service.linkPlaceholder}
               value={link}
               onChange={(e) => setLink(e.target.value)}
+              onBlur={() => setLink((value) => cleanLink(value))}
             />
           </div>
         )}

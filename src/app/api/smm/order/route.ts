@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SmmGen, SmmGenError, priceFor, validateOrder } from '@/lib/smmgen';
+import { cleanLink } from '@/lib/links';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { classifyProviderError, PROVIDER_ERROR_MESSAGE } from '@/lib/orders';
@@ -155,7 +156,7 @@ export async function POST(request: NextRequest) {
       return fail(`A target link is required for "${service.name}"`, 400);
     }
 
-    const link = item.link?.trim() ? await resolveShareLink(item.link.trim()) : null;
+    const link = item.link?.trim() ? await resolveShareLink(cleanLink(item.link)) : null;
 
     const fields: Record<string, string | number> = {
       service: service.provider_service_id,
