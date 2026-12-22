@@ -249,6 +249,21 @@ export async function POST(request: NextRequest) {
     (namedRows ?? []).map((row) => [Number(row.provider_service_id), String(row.name)])
   );
 
+  /**
+   * SMMGen renvoie certains noms encodés en HTML (« Old &amp; Real »),
+   * que la boutique affichait tels quels. On les décode à l'import.
+   * `&amp;` en dernier : sinon « &amp;lt; » deviendrait « < ».
+   */
+  const decodeEntities = (text: string) =>
+    (text ?? '')
+      .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+
   // 2. Services — le prix de vente applique la marge sur le prix fournisseur.
   const serviceRows = services.map((s) => {
     const providerRate = Number(s.rate);
@@ -260,8 +275,10 @@ export async function POST(request: NextRequest) {
     return {
       provider: 'smmgen',
       provider_service_id: providerServiceId,
-      name: renamed ?? s.name,
-      ...(supportsRename ? { provider_name: s.name, name_locked: renamed !== undefined } : {}),
+      name: renamed ?? decodeEntities(s.name),
+      ...(supportsRename
+        ? { provider_name: decodeEntities(s.name), name_locked: renamed !== undefined }
+        : {}),
       type: s.type || 'Default',
       category_name: s.category,
       category_id: categoryIdByName.get(s.category) ?? null,
