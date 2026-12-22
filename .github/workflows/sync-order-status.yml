@@ -21,7 +21,7 @@ name: Sync order status
 on:
   schedule:
     # Toutes les 10 minutes. GitHub impose un intervalle minimal de 5 min.
-    - cron: '*/10 * * * *'
+    - cron: '*/30 * * * *'
   # Permet de déclencher un rafraîchissement à la demande depuis l'onglet Actions.
   workflow_dispatch:
 
