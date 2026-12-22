@@ -99,10 +99,12 @@ export function classifyProviderError(message: string): ProviderErrorCode {
 
   if (m.includes('api key')) return 'invalid_key';
   if (m.includes('service id') || m.includes('incorrect service')) return 'invalid_service';
-  if (m.includes('link')) return 'invalid_link';
   if (m.includes('quantity')) return 'invalid_quantity';
   if (m.includes('not enough funds') || m.includes('balance')) return 'insufficient_funds';
-  if (m.includes('active order with this link')) return 'duplicate_order';
+  // Avant « link » : ce message contient aussi le mot « link », et
+  // passait pour un lien refusé.
+  if (m.includes('active order')) return 'duplicate_order';
+  if (m.includes('link')) return 'invalid_link';
   if (m.includes('order id')) return 'invalid_order';
   if (m.includes('network') || m.includes('timeout') || m.includes('invalid json')) return 'unavailable';
   return 'unknown';

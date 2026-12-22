@@ -251,8 +251,10 @@ export async function POST(request: NextRequest) {
         submitted += 1;
       } catch (e) {
         const raw = e instanceof SmmGenError ? e.message : String(e);
-        providerError = PROVIDER_ERROR_MESSAGE[classifyProviderError(raw)];
-        lastError = providerError;
+        // Le client voit le message traduit ; la ligne garde aussi la
+        // réponse brute du fournisseur, pour le diagnostic en back-office.
+        lastError = PROVIDER_ERROR_MESSAGE[classifyProviderError(raw)];
+        providerError = `${lastError} — SMMGen: ${raw}`.slice(0, 500);
         status = 'failed';
         failedLines += 1;
         failedCharge += Number(line.charge);
