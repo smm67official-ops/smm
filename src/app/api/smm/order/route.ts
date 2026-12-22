@@ -8,6 +8,45 @@ import { isAutoSubmitEnabled } from '@/lib/settings';
 import { isValidWhatsApp, normalizeWhatsApp } from '@/lib/whatsapp';
 import type { Service } from '@/lib/supabase/types';
 
+/**
+ * Liens de partage Instagram (« instagram.com/share/… »).
+ *
+ * Le bouton « Partager » de l'application donne ce lien court, que
+ * SMMGen refuse (« Bad link ») : il ne désigne pas le post lui-même.
+ * Instagram le redirige vers l'adresse réelle (/reel/…, /p/…) ; on suit
+ * cette redirection et on garde l'adresse sans ses paramètres de suivi.
+ * En cas d'échec, le lien saisi est conservé tel quel.
+ */
+async function resolveShareLink(link: string): Promise<string> {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return link;
+  }
+  if (!/(^|\.)instagram\.com$/i.test(url.hostname) || !url.pathname.startsWith('/share/')) {
+    return link;
+  }
+
+  try {
+    const response = await fetch(url, {
+      redirect: 'manual',
+      headers: { 'user-agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    const location = response.headers.get('location');
+    if (!location) return link;
+
+    const target = new URL(location, url);
+    if (!/(^|\.)instagram\.com$/i.test(target.hostname) || target.pathname.startsWith('/share/')) {
+      return link;
+    }
+    return `https://www.instagram.com${target.pathname}`;
+  } catch {
+    return link;
+  }
+}
+
 export const dynamic = 'force-dynamic';
 
 type IncomingItem = {
@@ -116,9 +155,11 @@ export async function POST(request: NextRequest) {
       return fail(`A target link is required for "${service.name}"`, 400);
     }
 
+    const link = item.link?.trim() ? await resolveShareLink(item.link.trim()) : null;
+
     const fields: Record<string, string | number> = {
       service: service.provider_service_id,
-      ...(item.link ? { link: item.link.trim() } : {}),
+      ...(link ? { link } : {}),
       ...(needsQuantity ? { quantity } : {}),
       ...(item.extras ?? {}),
     };
@@ -134,7 +175,7 @@ export async function POST(request: NextRequest) {
       fields,
       quantity,
       charge: priceFor(service.rate, quantity),
-      link: item.link?.trim() ?? null,
+      link,
       extras: item.extras ?? {},
     });
   }
