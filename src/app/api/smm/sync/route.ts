@@ -291,14 +291,46 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // 3. Les services absents de la réponse ne sont plus proposés.
-  const activeIds = serviceRows.map((s) => s.provider_service_id);
-  if (activeIds.length > 0) {
-    await supabase
-      .from('services')
-      .update({ is_active: false })
-      .eq('provider', 'smmgen')
-      .not('provider_service_id', 'in', `(${activeIds.join(',')})`);
+  /*
+    3. Les services absents de la réponse ne sont plus proposés.
+
+    Le filtre `not in (…8 000 identifiants…)` partait dans l'URL de la
+    requête : bien trop longue, elle était rejetée — et l'erreur n'était
+    pas lue. Les services retirés par le fournisseur restaient donc en
+    vente. On calcule désormais la différence ici, puis on désactive par
+    petits lots, en vérifiant chaque réponse.
+  */
+  const fetchedIds = new Set(serviceRows.map((s) => s.provider_service_id));
+  const staleIds: number[] = [];
+
+  if (fetchedIds.size > 0) {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from('services')
+        .select('provider_service_id')
+        .eq('provider', 'smmgen')
+        .eq('is_active', true)
+        .order('provider_service_id')
+        .range(from, from + 999);
+
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+      for (const row of data ?? []) {
+        const id = Number(row.provider_service_id);
+        if (!fetchedIds.has(id)) staleIds.push(id);
+      }
+      if ((data ?? []).length < 1000) break;
+    }
+
+    for (let i = 0; i < staleIds.length; i += 200) {
+      const { error } = await supabase
+        .from('services')
+        .update({ is_active: false })
+        .eq('provider', 'smmgen')
+        .in('provider_service_id', staleIds.slice(i, i + 200));
+
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    }
   }
 
   return NextResponse.json({
@@ -306,6 +338,7 @@ export async function POST(request: NextRequest) {
     categories: categoryNames.length,
     newCategories: newCategories.length,
     services: serviceRows.length,
+    deactivated: staleIds.length,
     skipped: skippedCount,
     renameSupported: supportsRename,
     customMargins: customMargin.size,
